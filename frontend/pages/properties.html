@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Properties – RentPro</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+<script src="../js/api.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+auth.requireAuth();
+renderLayout('Properties', 'properties');
+
+let properties = [];
+
+async function loadProperties() {
+    const content = document.getElementById('page-content');
+    content.innerHTML = `
+    <div id="alert-container"></div>
+    <div class="card">
+      <div class="card-header">
+        <span class="card-title">All Properties</span>
+        <button class="btn btn-primary" onclick="openModal('add-property-modal')">+ Add Property</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th>Title</th><th>Location</th><th>Type</th>
+            <th>Rent</th><th>Beds/Baths</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody id="properties-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Add Property Modal -->
+    <div class="modal-overlay" id="add-property-modal" style="display:none">
+      <div class="modal">
+        <div class="modal-header">
+          <span class="modal-title">Add New Property</span>
+          <button class="modal-close" onclick="closeModal('add-property-modal')">×</button>
+        </div>
+        <form onsubmit="handleAddProperty(event)">
+          <div class="form-grid">
+            <div class="form-group">
+              <label>Title</label>
+              <input id="p-title" class="form-control" placeholder="2BHK Apartment" required />
+            </div>
+            <div class="form-group">
+              <label>Property Type</label>
+              <select id="p-type" class="form-control">
+                <option>APARTMENT</option><option>HOUSE</option>
+                <option>COMMERCIAL</option><option>VILLA</option>
+              </select>
+            </div>
+            <div class="form-group" style="grid-column:1/-1">
+              <label>Address</label>
+              <input id="p-address" class="form-control" placeholder="123 Main Street" required />
+            </div>
+            <div class="form-group">
+              <label>City</label>
+              <input id="p-city" class="form-control" placeholder="Mumbai" required />
+            </div>
+            <div class="form-group">
+              <label>State</label>
+              <input id="p-state" class="form-control" placeholder="Maharashtra" />
+            </div>
+            <div class="form-group">
+              <label>Monthly Rent (₹)</label>
+              <input id="p-rent" type="number" class="form-control" placeholder="25000" required />
+            </div>
+            <div class="form-group">
+              <label>Deposit (₹)</label>
+              <input id="p-deposit" type="number" class="form-control" placeholder="50000" />
+            </div>
+            <div class="form-group">
+              <label>Size (sqft)</label>
+              <input id="p-size" type="number" class="form-control" placeholder="850" />
+            </div>
+            <div class="form-group">
+              <label>Bedrooms</label>
+              <input id="p-beds" type="number" class="form-control" placeholder="2" />
+            </div>
+            <div class="form-group">
+              <label>Bathrooms</label>
+              <input id="p-baths" type="number" class="form-control" placeholder="1" />
+            </div>
+            <div class="form-group" style="grid-column:1/-1">
+              <label>Description</label>
+              <input id="p-desc" class="form-control" placeholder="Optional description" />
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" onclick="closeModal('add-property-modal')">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Property</button>
+          </div>
+        </form>
+      </div>
+    </div>`;
+
+    try {
+        const user = auth.getUser();
+        properties = await api.get('/properties/owner/' + user.id);
+        renderTable();
+    } catch(e) {
+        showAlert('Failed to load properties', 'danger');
+    }
+}
+
+function renderTable() {
+    const tbody = document.getElementById('properties-tbody');
+    if (!properties.length) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted)">No properties found</td></tr>';
+        return;
+    }
+    tbody.innerHTML = properties.map(p => `
+        <tr>
+          <td><strong>${p.title}</strong></td>
+          <td>${p.address}, ${p.city}</td>
+          <td>${p.propertyType}</td>
+          <td>${formatCurrency(p.rentAmount)}</td>
+          <td>${p.bedrooms || '—'} / ${p.bathrooms || '—'}</td>
+          <td>${badgeHtml(p.status)}</td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="predictRent(${p.id})">🤖 Predict</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteProperty(${p.id})">Delete</button>
+          </td>
+        </tr>`).join('');
+}
+
+async function handleAddProperty(e) {
+    e.preventDefault();
+    const user = auth.getUser();
+    if (!user || !user.id) {
+        showAlert('Session expired. Please login again.', 'danger');
+        return;
+    }
+    try {
+        await api.post('/properties', {
+            ownerId:      user.id,
+            title:        document.getElementById('p-title').value,
+            address:      document.getElementById('p-address').value,
+            city:         document.getElementById('p-city').value,
+            state:        document.getElementById('p-state').value,
+            propertyType: document.getElementById('p-type').value,
+            sizeSqft:     document.getElementById('p-size').value || null,
+            bedrooms:     document.getElementById('p-beds').value || null,
+            bathrooms:    document.getElementById('p-baths').value || null,
+            rentAmount:   document.getElementById('p-rent').value,
+            depositAmount:document.getElementById('p-deposit').value || null,
+            description:  document.getElementById('p-desc').value
+        });
+        closeModal('add-property-modal');
+        showAlert('Property added successfully!');
+        properties = await api.get('/properties/owner/' + user.id);
+        renderTable();
+    } catch(e) {
+        showAlert(e.message || 'Failed to add property', 'danger');
+    }
+}
+
+async function predictRent(propertyId) {
+    try {
+        const data = await api.get(`/analytics/predict-rent/${propertyId}`);
+        showAlert(`🤖 AI Prediction: ${formatCurrency(data.predictedRent)} | Confidence: ${data.confidenceScore}% | Recommendation: ${data.recommendation}`);
+    } catch(e) {
+        showAlert('Prediction failed', 'danger');
+    }
+}
+
+async function deleteProperty(id) {
+    if (!confirm('Delete this property?')) return;
+    try {
+        await api.delete(`/properties/${id}`);
+        properties = properties.filter(p => p.id !== id);
+        renderTable();
+        showAlert('Property deleted');
+    } catch(e) {
+        showAlert('Delete failed', 'danger');
+    }
+}
+
+loadProperties();
+</script>
+</body>
+</html>

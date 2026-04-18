@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard – RentPro</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<script src="../js/api.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+auth.requireAuth();
+renderLayout('Dashboard', 'dashboard');
+
+async function loadDashboard() {
+    const user = auth.getUser();
+    const content = document.getElementById('page-content');
+
+    let data = {};
+    try { data = await api.get(`/analytics/dashboard/1`); } catch(e) {}
+
+    const occupancyRate = data.occupancyRate || 0;
+
+    content.innerHTML = `
+    <div id="alert-container"></div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-icon blue">🏠</div>
+        <div>
+          <div class="stat-value">${data.totalProperties || 0}</div>
+          <div class="stat-label">Total Properties</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon green">✅</div>
+        <div>
+          <div class="stat-value">${data.occupiedProperties || 0}</div>
+          <div class="stat-label">Occupied</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon yellow">💰</div>
+        <div>
+          <div class="stat-value">${formatCurrency(data.totalMonthlyIncome)}</div>
+          <div class="stat-label">Monthly Income</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon red">⚠️</div>
+        <div>
+          <div class="stat-value">${data.overduePayments || 0}</div>
+          <div class="stat-label">Overdue Payments</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon blue">🔧</div>
+        <div>
+          <div class="stat-value">${data.openMaintenanceRequests || 0}</div>
+          <div class="stat-label">Open Maintenance</div>
+        </div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-icon green">📈</div>
+        <div>
+          <div class="stat-value">${occupancyRate}%</div>
+          <div class="stat-label">Occupancy Rate</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="margin-bottom:20px" class="card">
+      <div class="card-header"><span class="card-title">Occupancy Rate</span></div>
+      <div class="progress-bar" style="height:14px">
+        <div class="progress-fill" style="width:${occupancyRate}%"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:.85rem;color:var(--muted)">
+        <span>Occupied: ${data.occupiedProperties || 0}</span>
+        <span>Available: ${data.availableProperties || 0}</span>
+        <span>${occupancyRate}% Occupied</span>
+      </div>
+    </div>
+
+    <div class="charts-grid">
+      <div class="chart-card">
+        <div class="card-title" style="margin-bottom:16px">Income vs Expenses</div>
+        <canvas id="incomeChart"></canvas>
+      </div>
+      <div class="chart-card">
+        <div class="card-title" style="margin-bottom:16px">Property Status</div>
+        <canvas id="statusChart"></canvas>
+      </div>
+    </div>`;
+
+    // Income vs Expenses Chart
+    new Chart(document.getElementById('incomeChart'), {
+        type: 'bar',
+        data: {
+            labels: ['Jan','Feb','Mar','Apr','May','Jun'],
+            datasets: [
+                { label: 'Income',   data: [45000,48000,52000,49000,55000,data.totalMonthlyIncome||0], backgroundColor: '#2563eb' },
+                { label: 'Expenses', data: [12000,14000,11000,15000,13000,data.totalMonthlyExpenses||0], backgroundColor: '#dc2626' }
+            ]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'top' } } }
+    });
+
+    // Property Status Doughnut
+    new Chart(document.getElementById('statusChart'), {
+        type: 'doughnut',
+        data: {
+            labels: ['Occupied','Available','Maintenance'],
+            datasets: [{ data: [data.occupiedProperties||0, data.availableProperties||0, 1],
+                backgroundColor: ['#2563eb','#16a34a','#d97706'] }]
+        },
+        options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+    });
+}
+
+loadDashboard();
+</script>
+</body>
+</html>

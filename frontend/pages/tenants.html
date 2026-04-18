@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tenants – RentPro</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+<script src="../js/api.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+auth.requireAuth();
+renderLayout('Tenant Management', 'tenants');
+
+let tenants = [];
+
+async function loadTenants() {
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+  <div id="alert-container"></div>
+  <div class="card">
+    <div class="card-header">
+      <span class="card-title">All Tenants</span>
+      <button class="btn btn-primary" onclick="openModal('add-tenant-modal')">+ Add Tenant</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Name</th><th>Email</th><th>Phone</th>
+          <th>Occupation</th><th>Income</th><th>Credit Score</th><th>Risk</th><th>Actions</th>
+        </tr></thead>
+        <tbody id="tenants-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Credit Score Detail Modal -->
+  <div class="modal-overlay" id="score-modal" style="display:none">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title">Tenant Credit Score</span>
+        <button class="modal-close" onclick="closeModal('score-modal')">×</button>
+      </div>
+      <div id="score-content"></div>
+    </div>
+  </div>
+
+  <!-- Add Tenant Modal -->
+  <div class="modal-overlay" id="add-tenant-modal" style="display:none">
+    <div class="modal">
+      <div class="modal-header">
+        <span class="modal-title">Register New Tenant</span>
+        <button class="modal-close" onclick="closeModal('add-tenant-modal')">×</button>
+      </div>
+      <form onsubmit="handleAddTenant(event)">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Full Name</label>
+            <input id="t-name" class="form-control" placeholder="Jane Doe" required />
+          </div>
+          <div class="form-group">
+            <label>Email</label>
+            <input id="t-email" type="email" class="form-control" placeholder="jane@example.com" required />
+          </div>
+          <div class="form-group">
+            <label>Phone</label>
+            <input id="t-phone" class="form-control" placeholder="+91 9876543210" />
+          </div>
+          <div class="form-group">
+            <label>Password</label>
+            <input id="t-password" type="password" class="form-control" placeholder="Min 6 chars" required />
+          </div>
+          <div class="form-group">
+            <label>Occupation</label>
+            <input id="t-occupation" class="form-control" placeholder="Software Engineer" />
+          </div>
+          <div class="form-group">
+            <label>Monthly Income (₹)</label>
+            <input id="t-income" type="number" class="form-control" placeholder="80000" />
+          </div>
+          <div class="form-group">
+            <label>ID Proof Type</label>
+            <select id="t-idtype" class="form-control">
+              <option>AADHAR</option><option>PAN</option><option>PASSPORT</option><option>DRIVING_LICENSE</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>ID Proof Number</label>
+            <input id="t-idnum" class="form-control" placeholder="XXXX-XXXX-XXXX" />
+          </div>
+          <div class="form-group">
+            <label>Emergency Contact</label>
+            <input id="t-emergency" class="form-control" placeholder="Contact name" />
+          </div>
+          <div class="form-group">
+            <label>Emergency Phone</label>
+            <input id="t-emergphone" class="form-control" placeholder="+91 9876543210" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" onclick="closeModal('add-tenant-modal')">Cancel</button>
+          <button type="submit" class="btn btn-primary">Register Tenant</button>
+        </div>
+      </form>
+    </div>
+  </div>`;
+
+  try {
+    // Fetch all users with TENANT role via a general endpoint
+    tenants = await api.get('/tenants');
+    renderTable();
+  } catch(e) {
+    document.getElementById('tenants-tbody').innerHTML =
+      '<tr><td colspan="8" style="text-align:center;color:var(--muted)">No tenants found</td></tr>';
+  }
+}
+
+function renderTable() {
+  const tbody = document.getElementById('tenants-tbody');
+  if (!tenants.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">No tenants found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = tenants.map(t => `
+    <tr>
+      <td><strong>${t.user?.fullName || '—'}</strong></td>
+      <td>${t.user?.email || '—'}</td>
+      <td>${t.user?.phone || '—'}</td>
+      <td>${t.occupation || '—'}</td>
+      <td>${t.monthlyIncome ? formatCurrency(t.monthlyIncome) : '—'}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="progress-bar" style="width:80px">
+            <div class="progress-fill" style="width:${t.creditScore || 0}%"></div>
+          </div>
+          <span>${t.creditScore || 0}/100</span>
+        </div>
+      </td>
+      <td>${badgeHtml(t.riskLevel || 'LOW')}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="viewCreditScore(${t.id})">📊 Score</button>
+      </td>
+    </tr>`).join('');
+}
+
+async function handleAddTenant(e) {
+  e.preventDefault();
+  try {
+    await api.post('/auth/register', {
+      fullName: document.getElementById('t-name').value,
+      email:    document.getElementById('t-email').value,
+      phone:    document.getElementById('t-phone').value,
+      password: document.getElementById('t-password').value,
+      role:     'TENANT'
+    });
+    closeModal('add-tenant-modal');
+    showAlert('Tenant registered successfully!');
+    tenants = await api.get('/tenants');
+    renderTable();
+  } catch(e) {
+    showAlert(e.message || 'Registration failed', 'danger');
+  }
+}
+
+async function viewCreditScore(tenantId) {
+  try {
+    const data = await api.get(`/analytics/credit-score/${tenantId}`);
+    const b = data.breakdown || {};
+    document.getElementById('score-content').innerHTML = `
+      <div style="text-align:center;margin-bottom:20px">
+        <div style="font-size:3rem;font-weight:700;color:var(--primary)">${data.creditScore}</div>
+        <div style="color:var(--muted)">out of 100</div>
+        <div style="margin-top:8px">${badgeHtml(data.riskLevel)}</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        ${Object.entries(b).map(([key, val]) => `
+          <div>
+            <div style="display:flex;justify-content:space-between;margin-bottom:4px">
+              <span style="font-size:.85rem;text-transform:capitalize">${key.replace(/([A-Z])/g,' $1')}</span>
+              <span style="font-weight:600">${val} pts</span>
+            </div>
+            <div class="progress-bar">
+              <div class="progress-fill" style="width:${val}%;background:${val>=30?'var(--success)':val>=15?'var(--warning)':'var(--danger)'}"></div>
+            </div>
+          </div>`).join('')}
+      </div>`;
+    openModal('score-modal');
+  } catch(e) {
+    showAlert('Failed to load credit score', 'danger');
+  }
+}
+
+loadTenants();
+</script>
+</body>
+</html>

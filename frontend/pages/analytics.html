@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics – RentPro</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<script src="../js/api.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+auth.requireAuth();
+renderLayout('Smart Analytics', 'analytics');
+
+async function loadAnalytics() {
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+  <div id="alert-container"></div>
+
+  <!-- ROI Analyzer -->
+  <div class="card" style="margin-bottom:24px">
+    <div class="card-header"><span class="card-title">📈 ROI Analyzer</span></div>
+    <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <div class="form-group">
+        <label>Property ID</label>
+        <input id="roi-property-id" type="number" class="form-control" placeholder="1" style="width:160px" />
+      </div>
+      <button class="btn btn-primary" onclick="loadRoi()">Analyze ROI</button>
+    </div>
+    <div id="roi-result" style="margin-top:20px"></div>
+  </div>
+
+  <!-- AI Rent Prediction -->
+  <div class="card" style="margin-bottom:24px">
+    <div class="card-header"><span class="card-title">🤖 AI Rent Prediction</span></div>
+    <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+      <div class="form-group">
+        <label>Property ID</label>
+        <input id="pred-property-id" type="number" class="form-control" placeholder="1" style="width:160px" />
+      </div>
+      <button class="btn btn-primary" onclick="loadPrediction()">Predict Rent</button>
+    </div>
+    <div id="pred-result" style="margin-top:20px"></div>
+  </div>
+
+  <!-- Charts -->
+  <div class="charts-grid">
+    <div class="chart-card">
+      <div class="card-title" style="margin-bottom:16px">Monthly Income Trend</div>
+      <canvas id="incomeChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="card-title" style="margin-bottom:16px">Expense Breakdown</div>
+      <canvas id="expenseChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="card-title" style="margin-bottom:16px">Maintenance by Category</div>
+      <canvas id="maintChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="card-title" style="margin-bottom:16px">Payment Status Distribution</div>
+      <canvas id="paymentChart"></canvas>
+    </div>
+  </div>`;
+
+  renderCharts();
+}
+
+async function loadRoi() {
+  const id = document.getElementById('roi-property-id').value;
+  if (!id) { showAlert('Enter a property ID', 'warning'); return; }
+  try {
+    const d = await api.get(`/analytics/roi/${id}`);
+    const roiColor = d.roiPercent >= 8 ? 'var(--success)' : d.roiPercent >= 4 ? 'var(--warning)' : 'var(--danger)';
+    document.getElementById('roi-result').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:16px">
+        ${[
+          ['Total Income',   formatCurrency(d.totalIncome),   'green'],
+          ['Total Expenses', formatCurrency(d.totalExpenses), 'red'],
+          ['Net Profit',     formatCurrency(d.netProfit),     d.netProfit >= 0 ? 'green' : 'red'],
+          ['ROI %',          d.roiPercent + '%',              d.roiPercent >= 8 ? 'green' : 'yellow'],
+          ['Monthly Rent',   formatCurrency(d.monthlyRent),   'blue'],
+        ].map(([label, val, color]) => `
+          <div class="stat-card">
+            <div class="stat-icon ${color}">💰</div>
+            <div><div class="stat-value" style="font-size:1.2rem">${val}</div>
+            <div class="stat-label">${label}</div></div>
+          </div>`).join('')}
+      </div>`;
+  } catch(e) {
+    showAlert('ROI analysis failed: ' + e.message, 'danger');
+  }
+}
+
+async function loadPrediction() {
+  const id = document.getElementById('pred-property-id').value;
+  if (!id) { showAlert('Enter a property ID', 'warning'); return; }
+  try {
+    const d = await api.get(`/analytics/predict-rent/${id}`);
+    const diff = d.predictedRent - d.currentRent;
+    const diffColor = diff > 0 ? 'var(--success)' : diff < 0 ? 'var(--danger)' : 'var(--muted)';
+    const recBadge = { INCREASE: 'success', DECREASE: 'danger', MAINTAIN: 'info' };
+    document.getElementById('pred-result').innerHTML = `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:16px">
+        <div class="stat-card">
+          <div class="stat-icon blue">🏠</div>
+          <div><div class="stat-value" style="font-size:1.2rem">${formatCurrency(d.currentRent)}</div>
+          <div class="stat-label">Current Rent</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon green">🤖</div>
+          <div><div class="stat-value" style="font-size:1.2rem">${formatCurrency(d.predictedRent)}</div>
+          <div class="stat-label">Predicted Rent</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon ${diff >= 0 ? 'green' : 'red'}">📊</div>
+          <div><div class="stat-value" style="font-size:1.2rem;color:${diffColor}">${diff >= 0 ? '+' : ''}${formatCurrency(diff)}</div>
+          <div class="stat-label">Difference</div></div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-icon yellow">🎯</div>
+          <div><div class="stat-value" style="font-size:1.2rem">${d.confidenceScore}%</div>
+          <div class="stat-label">Confidence Score</div></div>
+        </div>
+      </div>
+      <div style="margin-top:16px;padding:14px;background:#f8fafc;border-radius:8px">
+        <div style="font-size:.85rem;color:var(--muted);margin-bottom:8px">Prediction based on: Property Size · Bedrooms · Property Type · City Location</div>
+        <div>Recommendation: <span class="badge badge-${recBadge[d.recommendation] || 'info'}">${d.recommendation}</span></div>
+      </div>`;
+  } catch(e) {
+    showAlert('Prediction failed: ' + e.message, 'danger');
+  }
+}
+
+function renderCharts() {
+  new Chart(document.getElementById('incomeChart'), {
+    type: 'line',
+    data: {
+      labels: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+      datasets: [{
+        label: 'Monthly Income (₹)',
+        data: [42000,45000,48000,44000,52000,55000,51000,58000,60000,57000,62000,65000],
+        borderColor: '#2563eb', backgroundColor: 'rgba(37,99,235,.1)', fill: true, tension: 0.4
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'top' } } }
+  });
+
+  new Chart(document.getElementById('expenseChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Maintenance','Tax','Insurance','Utility','Management'],
+      datasets: [{ data: [35, 25, 15, 15, 10],
+        backgroundColor: ['#2563eb','#16a34a','#d97706','#dc2626','#7c3aed'] }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
+
+  new Chart(document.getElementById('maintChart'), {
+    type: 'bar',
+    data: {
+      labels: ['Plumbing','Electrical','HVAC','Structural','Appliance','Other'],
+      datasets: [{
+        label: 'Requests',
+        data: [12, 8, 5, 3, 9, 4],
+        backgroundColor: ['#2563eb','#16a34a','#d97706','#dc2626','#7c3aed','#0891b2']
+      }]
+    },
+    options: { responsive: true, plugins: { legend: { display: false } } }
+  });
+
+  new Chart(document.getElementById('paymentChart'), {
+    type: 'pie',
+    data: {
+      labels: ['Paid','Pending','Overdue','Partial'],
+      datasets: [{ data: [68, 18, 9, 5],
+        backgroundColor: ['#16a34a','#d97706','#dc2626','#2563eb'] }]
+    },
+    options: { responsive: true, plugins: { legend: { position: 'bottom' } } }
+  });
+}
+
+loadAnalytics();
+</script>
+</body>
+</html>

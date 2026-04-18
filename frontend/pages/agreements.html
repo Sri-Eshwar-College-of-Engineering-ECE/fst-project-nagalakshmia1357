@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agreements – RentPro</title>
+  <link rel="stylesheet" href="../css/styles.css" />
+</head>
+<body>
+<script src="../js/api.js"></script>
+<script src="../js/layout.js"></script>
+<script>
+auth.requireAuth();
+renderLayout('Rental Agreements', 'agreements');
+
+let leases = [];
+
+async function loadAgreements() {
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+  <div id="alert-container"></div>
+
+  <!-- Create Lease -->
+  <div class="card" style="margin-bottom:24px">
+    <div class="card-header">
+      <span class="card-title">Create New Lease</span>
+    </div>
+    <form onsubmit="handleCreateLease(event)">
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Property ID</label>
+          <input id="l-property" type="number" class="form-control" placeholder="1" required />
+        </div>
+        <div class="form-group">
+          <label>Tenant ID</label>
+          <input id="l-tenant" type="number" class="form-control" placeholder="1" required />
+        </div>
+        <div class="form-group">
+          <label>Start Date</label>
+          <input id="l-start" type="date" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label>End Date</label>
+          <input id="l-end" type="date" class="form-control" required />
+        </div>
+        <div class="form-group">
+          <label>Monthly Rent (₹)</label>
+          <input id="l-rent" type="number" class="form-control" placeholder="25000" required />
+        </div>
+        <div class="form-group">
+          <label>Security Deposit (₹)</label>
+          <input id="l-deposit" type="number" class="form-control" placeholder="50000" />
+        </div>
+        <div class="form-group">
+          <label>Rent Due Day</label>
+          <input id="l-dueday" type="number" class="form-control" placeholder="1" min="1" max="28" />
+        </div>
+        <div class="form-group">
+          <label>Late Fee %</label>
+          <input id="l-latefee" type="number" class="form-control" placeholder="5" step="0.5" />
+        </div>
+      </div>
+      <div style="margin-top:16px">
+        <button type="submit" class="btn btn-primary">Create Lease & Generate Agreement</button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Leases Table -->
+  <div class="card">
+    <div class="card-header"><span class="card-title">All Leases</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>ID</th><th>Property</th><th>Tenant</th><th>Start</th>
+          <th>End</th><th>Rent</th><th>Status</th><th>Agreement</th>
+        </tr></thead>
+        <tbody id="leases-tbody"></tbody>
+      </table>
+    </div>
+  </div>`;
+
+  try {
+    leases = await api.get('/leases');
+    renderTable();
+  } catch(e) {
+    document.getElementById('leases-tbody').innerHTML =
+      '<tr><td colspan="8" style="text-align:center;color:var(--muted)">No leases found</td></tr>';
+  }
+}
+
+function renderTable() {
+  const tbody = document.getElementById('leases-tbody');
+  if (!leases.length) {
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--muted)">No leases found</td></tr>';
+    return;
+  }
+  tbody.innerHTML = leases.map(l => `
+    <tr>
+      <td>#${l.id}</td>
+      <td>${l.property?.title || l.property?.id || '—'}</td>
+      <td>${l.tenant?.user?.fullName || l.tenant?.id || '—'}</td>
+      <td>${formatDate(l.startDate)}</td>
+      <td>${formatDate(l.endDate)}</td>
+      <td>${formatCurrency(l.monthlyRent)}</td>
+      <td>${badgeHtml(l.status)}</td>
+      <td>
+        ${l.agreementPdfUrl
+          ? `<a href="${API_BASE}/agreements/download/${l.id}" class="btn btn-outline btn-sm" target="_blank">📄 Download</a>`
+          : `<button class="btn btn-primary btn-sm" onclick="generateAgreement(${l.id})">Generate PDF</button>`
+        }
+      </td>
+    </tr>`).join('');
+}
+
+async function handleCreateLease(e) {
+  e.preventDefault();
+  try {
+    const lease = await api.post('/leases', {
+      propertyId:     document.getElementById('l-property').value,
+      tenantId:       document.getElementById('l-tenant').value,
+      startDate:      document.getElementById('l-start').value,
+      endDate:        document.getElementById('l-end').value,
+      monthlyRent:    document.getElementById('l-rent').value,
+      securityDeposit:document.getElementById('l-deposit').value || null,
+      rentDueDay:     document.getElementById('l-dueday').value || 1,
+      lateFeePercent: document.getElementById('l-latefee').value || 5
+    });
+    showAlert('Lease created! Generating agreement PDF...');
+    await generateAgreement(lease.id);
+    leases = await api.get('/leases');
+    renderTable();
+  } catch(e) {
+    showAlert(e.message || 'Failed to create lease', 'danger');
+  }
+}
+
+async function generateAgreement(leaseId) {
+  try {
+    await api.post(`/agreements/generate/${leaseId}`, {});
+    showAlert(`Agreement PDF generated for lease #${leaseId}!`);
+    leases = await api.get('/leases');
+    renderTable();
+  } catch(e) {
+    showAlert('PDF generation failed: ' + e.message, 'danger');
+  }
+}
+</script>
+<script>const API_BASE = 'http://localhost:8080/api';</script>
+<script>loadAgreements();</script>
+</body>
+</html>
